@@ -1,0 +1,83 @@
+{
+    "workshoptitle": "Oracle Integration 3 - Govern Invoice Processing with MCP Gateway",
+    "help": "livelabs-help-oic_us@oracle.com",
+    "tutorials": [
+        {
+            "title": "Introduction",
+            "description": "Invoice scenario, architecture, reference configuration, and prerequisites.",
+            "type": "livelabs",
+            "filename": "../../introduction/introduction.md"
+        },
+        {
+            "title": "Setup: Configure HITL JWT Authentication",
+            "description": "Find the private-key alias, create a trusted JWT client and certificate, import the signing key, and configure and test the human-task connection.",
+            "type": "livelabs",
+            "filename": "../../setup-hitl-jwt/setup-hitl-jwt.md"
+        },
+        {
+            "title": "Lab 1: Prepare the Invoice Project and Configure Connections",
+            "description": "Clone the invoice project on the shared instance, or import Knowledge Base first and Invoice Processing second on your own instance; configure dependencies and activate the invoice deployment profile.",
+            "type": "livelabs",
+            "filename": "../../configure-connections/configure-connections.md"
+        },
+        {
+            "title": "Lab 2: Register Invoice Integrations as Agentic AI Tools",
+            "description": "Verify active integrations, register tools, create the invoice MCP App, reconcile the nine-tool catalog, and enable project MCP access.",
+            "type": "livelabs",
+            "filename": "../../create-tools/create-tools.md"
+        },
+        {
+            "title": "Lab 3: Register the Invoice, Human-Task, and Linear MCP Servers",
+            "description": "Configure client credentials, JWT user assertion, and API-key authentication.",
+            "type": "livelabs",
+            "filename": "../../register-mcp-servers/register-mcp-servers.md"
+        },
+        {
+            "title": "Lab 4: Validate Invoice Amounts with a Business Policy",
+            "description": "Apply the reference amount rule to CREATE_INVOICE_ACTION and test boundaries.",
+            "type": "livelabs",
+            "filename": "../../business-policies/business-policies.md"
+        },
+        {
+            "title": "Lab 5: Restrict Tools by Role and Mask Sensitive Invoice Data",
+            "description": "Create three tool filters and the financial and personal PII policies.",
+            "type": "livelabs",
+            "filename": "../../security-policies/security-policies.md"
+        },
+        {
+            "title": "Lab 6: Create and Activate Invoice Processing Gateway",
+            "description": "Attach servers and policies, order pipelines, and activate the participant gateway.",
+            "type": "livelabs",
+            "filename": "../../create-gateway/create-gateway.md"
+        },
+        {
+            "title": "Lab 7: Test Invoice Governance and Monitor Gateway Activity",
+            "description": "Verify access, invoice confirmation, amount limits, masking, and execution evidence.",
+            "type": "livelabs",
+            "filename": "../../test-and-monitor/test-and-monitor.md"
+        },
+        {
+            "title": "Lab 8: Complete Human Approval and Create an Exception Issue",
+            "description": "Complete the Finance approval round trip and create a training Linear issue.",
+            "type": "livelabs",
+            "filename": "../../human-approval/human-approval.md"
+        },
+        {
+            "title": "Instructor Only: Configure a New Environment",
+            "description": "Import both projects, update Object Storage and connections, activate integrations, ingest policy documents, and verify tools.",
+            "type": "livelabs",
+            "filename": "../../instructor-environment/instructor-environment.md"
+        },
+        {
+            "title": "Instructor Only: Preparation and Rehearsal",
+            "description": "Provision starter resources, rehearse identity and submission paths, and validate the workshop.",
+            "type": "livelabs",
+            "filename": "../../instructor-guide/instructor-guide.md"
+        },
+        {
+            "title": "Need Help?",
+            "description": "Solutions to Common Problems and Directions for Receiving Live Help",
+            "filename": "https://livelabs.oracle.com/cdn/common//labs/need-help/need-help-freetier.md"
+        }
+    ]
+}

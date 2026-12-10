@@ -1,0 +1,12 @@
+{
+    "fixturePurpose": "Synthetic values for a supported local-tool response; not an MCP invocation payload or a payment instruction.",
+    "invoiceNumber": "LAB-PII-001",
+    "invoiceAmount": 25000,
+    "currency": "USD",
+    "bankAccountCandidate": "987654321012",
+    "routingNumberCandidate": "021000021",
+    "swiftCandidate": "DEUTDEFF",
+    "addressCandidate": "123 Main Street, Springfield, IL 62701, USA",
+    "telephoneCandidate": "+1 (202) 555-0147",
+    "emailControl": "invoice-lab@example.com"
+}

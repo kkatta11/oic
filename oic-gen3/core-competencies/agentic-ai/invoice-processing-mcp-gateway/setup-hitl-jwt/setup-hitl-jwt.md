@@ -1,0 +1,344 @@
+# Set Up JWT Authentication for Human Tasks
+
+## Introduction
+
+Configure the trust that allows the `HITL_TASKS_JWT` REST connection to call Process Automation on behalf of an authorized user. You will create the `HITL_TASKS_JWT_CLIENT` confidential application, generate a matching certificate and private key, import each into the appropriate service, prepare the JWT JSON files, and test the connection.
+
+Complete this setup when your environment does not already have an instructor-managed HITL connection. First clone or import your participant project using **Lab 1, Task 1**. Complete this setup before continuing with **Lab 1, Task 4**. The setup adds approximately 45 minutes to the eight main labs.
+
+Task 9 additionally covers provisioning or reusing the **Human in the loop — AI chat client | Check your inbox and approve tasks** recipe, which supplies the separate approver inbox MCP app. Recipe provisioning is an instructor/administrator activity in the assigned destination environment and may require additional time. Shared-instance learners use the provider already prepared by their instructor.
+
+Estimated Time: 45 minutes
+
+### Objectives
+
+In this setup lab, you will:
+
+- Find an existing JWT private-key alias or create a new signing key.
+- Create and activate a trusted IAM confidential application.
+- Establish certificate trust and authorize the Process Automation scope.
+- Create the JWT header and payload files for your environment.
+- Configure, test, and save the human-task connection.
+- Reuse the assigned HITL inbox provider or provision the AI chat client recipe in your own environment.
+
+### Prerequisites
+
+This lab assumes you have:
+
+- A participant copy of **Invoice Processing-MCP GW**, prepared in [Lab 1](../configure-connections/configure-connections.md).
+- The target Process Automation base URL and access to its identity domain. The OIC designer and target service can use different identity domains; configure the domain that issues tokens for the target service.
+- An administrator who can create IAM applications and import certificates, and permission to manage certificates in your assigned OIC instance.
+- An assigned task user with access to the relevant Process Automation task APIs and workflows.
+- OpenSSL available on your workstation. Run `openssl version` to check. If missing, use your organization's approved installation method and open a new terminal after installation.
+
+## Task 1: Find the JWT Private Key Alias and Record Your Settings
+
+1. On a shared training instance, first ask your instructor whether the HITL connection and signing key are already provisioned. If so, use the approved shared connection or participant override and verify its readiness. Keep shared keys, applications, and reference projects unchanged. Complete Tasks 2 through 6 only when you are responsible for provisioning your own setup.
+
+2. In the OIC instance where your connection will run, select **Settings → Certificates**. Find the entry assigned to your connection. Verify **Type: Signing key** (the table may show `SIGNKEY`), **Category: Private**, and a configured status. Copy its **Alias name** exactly into your worksheet. This is the value for **JWT Private Key Alias**; it is not the connection name or OAuth Client ID.
+
+3. If no suitable private signing key exists in this instance, create one using Task 2 and upload it using Task 5. A project import does not provision this instance-level key. Do not select a public-only or SSL trust certificate as the private signing key.
+
+4. Record these values for your assigned environment. The examples below use `oicidcs` for both aliases to make them easy to reconcile. On a shared instance, use a unique instructor-approved alias, such as `oicidcs-p01`.
+
+    | Setting | Value to record |
+    | --- | --- |
+    | Participant project | Invoice Processing-MCP GW with your participant suffix |
+    | Process Automation origin | `https://<process-automation-host>` |
+    | Task REST base URL | `https://<process-automation-host>/process/api/v1` |
+    | Token endpoint | `https://<identity-domain-host>/oauth2/v1/token` |
+    | Confidential application | `HITL_TASKS_JWT_CLIENT`, with a unique suffix if needed |
+    | OAuth Client ID | Copy from your application after creation |
+    | Asserted username | Exact username in the target identity domain |
+    | IAM certificate alias and JWT `kid` | `oicidcs`, or your assigned alias |
+    | OIC private signing-key alias | `oicidcs`, or your assigned alias |
+    | Authorized resource scope | Exact Process Automation scope selected in IAM; typically `https://<process-automation-host>/process` |
+    | JWT audience | Value accepted by your target identity domain; the workshop setup uses `https://identity.oraclecloud.com/` |
+
+5. Distinguish the two aliases. The JWT header's `kid` identifies the public certificate trusted by IAM. **JWT Private Key Alias** identifies the private signing key in OIC. They can have different names, but they must refer to the same key pair. Use the same exact spelling throughout this lab. For example, `oicIdcs` and `oicidcs` must not be assumed interchangeable.
+
+## Task 2: Generate the Private Key and Matching Public Certificate
+
+1. Open PowerShell and create a writable working folder under Documents. Use an empty folder or choose new filenames if these files already exist; do not overwrite an existing key pair.
+
+    ```powershell
+    <copy>New-Item -ItemType Directory -Path "$env:USERPROFILE\Documents\OIC-JWT" -Force
+    Set-Location "$env:USERPROFILE\Documents\OIC-JWT"
+    openssl version</copy>
+    ```
+
+2. Generate a password-encrypted RSA private key. Enter a strong passphrase when prompted and store it separately in your approved password manager.
+
+    ```powershell
+    <copy>openssl genpkey -algorithm RSA -aes-256-cbc -out oicidcs-private.pem -pkeyopt rsa_keygen_bits:2048</copy>
+    ```
+
+3. Create the matching public X.509 certificate. Enter the same key passphrase and provide your lab certificate details when prompted. A self-signed certificate is used for this training trust relationship; follow your organization's certificate requirements for other environments.
+
+    ```powershell
+    <copy>openssl req -new -x509 -sha256 -key oicidcs-private.pem -out oicidcs-public.crt -days 365</copy>
+    ```
+
+4. Inspect the certificate's subject, issuer, and validity dates. Record the expiry date for renewal.
+
+    ```powershell
+    <copy>openssl x509 -in oicidcs-public.crt -noout -subject -issuer -dates</copy>
+    ```
+
+5. Keep the files separate according to their purpose:
+
+    | File | Destination | Purpose |
+    | --- | --- | --- |
+    | `oicidcs-public.crt` | IAM trusted client and trusted partner certificates | Lets IAM verify the signature |
+    | `oicidcs-private.pem` | OIC → Settings → Certificates → Signing key → Private | Lets OIC sign the assertion |
+
+    Upload only the public certificate to IAM. Keep the private key and passphrase out of workshop packages, source control, and screenshots. Generating another certificate with an unrelated key will not repair the existing trust relationship.
+
+## Task 3: Create and Activate the HITL JWT Client Application
+
+1. In the OCI Console, open **Identity & Security → Domains**, select the target service's compartment and identity domain, then select **Integrated applications → Add application**.
+
+2. Select **Confidential Application → Launch workflow**. Enter `HITL_TASKS_JWT_CLIENT` as the name, appending your participant suffix when required. Create the application. If your instructor has assigned an existing application for your exclusive use, open that application instead.
+
+3. Open **OAuth configuration → Edit OAuth configuration** and select **Configure this application as a client now**. Enable **JWT assertion** and **Refresh token**. The connection in this lab requests `offline_access`, so its client must permit refresh tokens. Leave redirect and logout URLs empty for this flow.
+
+4. Set **Client type** to **Trusted**. Select **Import certificate**, enter certificate alias `oicidcs` or your assigned alias, and select `oicidcs-public.crt`. Complete the import. Record the exact alias for the JWT header's `kid`.
+
+5. Under **Token issuance policy → Authorized resources**, select **Specific** when available, enable **Add resources**, and select **Add scope**. Find the resource application for your target **Process Automation** instance and select its scope ending in `/process`. Use the exact scope shown by IAM.
+
+6. Confirm that the authorized scope belongs to your intended Process Automation instance. Do not substitute the OIC designer URL or an integration-invocation resource scope. `offline_access` is an additional OAuth scope in the connection request; it is not another Process Automation resource URL.
+
+7. Submit the OAuth configuration and select **Activate → Activate application**. Verify the application is **Active**. Copy its **Client ID** into your worksheet; you will use it as `iss` in the payload. This user-assertion connection does not require entering the application's client secret in its connection fields.
+
+8. Open the identity domain's **Security → Trusted partner certificates** area. If you have left the domain page, return through **OCI Console → Identity & Security → Domains → your compartment → your target identity domain → Security**, then locate **Trusted partner certificates**. Use the domain that issues tokens for Process Automation, matching the **Access Token URI** you will configure in Task 7. Oracle documents trusted-partner certificate registration as an additional prerequisite alongside the confidential application's certificate configuration. See [JWT user assertion prerequisites](https://docs.oracle.com/en/cloud/paas/application-integration/rest-adapter/authenticate-requests-invoking-oic-integration-flows.html).
+
+9. Check the existing certificate list before importing. Look for alias **`oicidcs`**, or the unique alias assigned by your instructor, such as **`oicidcs-p01`**. Inspect the certificate's start date, end date, and thumbprint. If the same certificate is already present and currently valid, retain it and skip to step 13. Matching the alias alone does not establish that the certificate matches your private key. If the alias belongs to another certificate, use a new assigned alias and update the client certificate and JWT header consistently; do not replace another participant's certificate.
+
+10. Prepare the public certificate for the trusted-partner import. Oracle's import instructions specify **DER** encoding. The OpenSSL command in Task 2 creates `oicidcs-public.crt` in **PEM** encoding, so open PowerShell in your certificate working folder and convert the same certificate:
+
+    ```powershell
+    <copy>Set-Location "$env:USERPROFILE\Documents\OIC-JWT"
+    openssl x509 -in oicidcs-public.crt -outform DER -out oicidcs-public.der</copy>
+    ```
+
+    The resulting `oicidcs-public.der` contains the same public certificate in a different encoding. This command does not generate a new key pair. Keep `oicidcs-public.crt` for the client certificate configuration in step 4; use `oicidcs-public.der` for the trusted-partner import below.
+
+11. Select **Import certificate** in the **Trusted partner certificates** area and complete these fields:
+
+    | Field | Value for this lab |
+    | --- | --- |
+    | Alias | `oicidcs`, or your assigned unique alias such as `oicidcs-p01` |
+    | Certificate | Select or drag and drop `oicidcs-public.der` from your working folder |
+
+    Verify that the selected filename appears in the **Certificate** field, then select **Import**. Upload only the public certificate here. The matching `oicidcs-private.pem` is imported into OIC separately in Task 5. See [Importing a trusted partner certificate](https://docs.oracle.com/en-us/iaas/Content/Identity/trustedpartnercert/import-trusted-partner-certificate.htm).
+
+12. Verify that the imported alias appears in the trusted-partner certificate list. Check that the current date falls between its start and end dates. Display the local certificate's SHA-256 fingerprint with:
+
+    ```powershell
+    <copy>openssl x509 -in oicidcs-public.crt -noout -fingerprint -sha256</copy>
+    ```
+
+    Compare the hexadecimal fingerprint with the **SHA-256 thumbprint** displayed in IAM, ignoring colon separators and letter case. If that thumbprint is not displayed, select the certificate and **View** to inspect its details; compare the available thumbprint using the corresponding algorithm. A SHA-1 comparison can be generated with `openssl x509 -in oicidcs-public.crt -noout -fingerprint -sha1`. Do not proceed with a mismatched or expired certificate. See [Viewing trusted-partner certificate details](https://docs.oracle.com/en-us/iaas/Content/Identity/trustedpartnercert/view-details-trusted-partner-certificate.htm).
+
+13. Record the aliases and confirm the references below. This lab uses the same spelling in all four places to simplify setup. If you use a participant-specific alias, replace `oicidcs` consistently.
+
+    | Configuration location | Value for this lab | What it identifies |
+    | --- | --- | --- |
+    | IAM confidential application → OAuth configuration → Trusted client certificate | `oicidcs` | Public certificate imported in step 4 |
+    | IAM identity domain → Security → Trusted partner certificates | `oicidcs` | Matching public certificate registered in this task |
+    | JWT header JSON → `kid` | `"kid": "oicidcs"` | IAM public-certificate identifier used to verify the assertion |
+    | OIC connection → JWT Private Key Alias | `oicidcs` | Matching private Signing key uploaded into this OIC instance in Task 5 |
+
+    The OIC private-key alias can technically differ from the IAM certificate alias, but it must reference the matching private key. Follow the consistent naming above for this lab. The OAuth application name `HITL_TASKS_JWT_CLIENT` and its Client ID are separate values; neither replaces the certificate alias.
+
+14. Confirm readiness before moving to Task 4: the confidential application is **Active**, the exact Process Automation scope is authorized, and the matching trusted-partner certificate is present with valid dates and the expected thumbprint. After completing Tasks 4 through 6, use **Task 7 → Test → Save** to verify the complete JWT connection. The certificate-list check verifies registration; successful token acquisition verifies authentication, and the later task API exercise verifies the user's task permissions. Retain unrelated certificates throughout these steps.
+
+## Task 4: Verify the Asserted User and Resource Access
+
+1. In the target identity domain, open **Users** and verify the exact username you intend to assert. Record that username for `sub`; a display name or an email address that differs from the registered username can fail authentication. **This remains an individual username when access is granted through a group. Do not put a group name or group identifier in the JWT `sub` field.**
+
+2. Have the service administrator verify the user's Process Automation access. Access may be assigned directly to the user or through a group, but group-based setup requires the following additional checks:
+
+    | Assignment method | What to verify |
+    | --- | --- |
+    | Direct user assignment | The exact asserted user has the application roles and workflow/task participation required by the target application |
+    | Group assignment | The exact asserted user belongs to the intended identity-domain group, and that group is assigned the required application roles and workflow/task participation |
+
+    On your own instance, open **OCI Console → Identity & Security → Domains → target domain → Groups → intended group**. Verify its members and add the authorized test user if missing, using the destination's user-selection workflow. Retain existing authorized members. On a shared OICBootcamp instance, use the instructor-prepared assignments; ask the instructor to resolve a missing membership rather than changing shared groups yourself.
+
+3. To assign a Process Automation application role to a group on your own instance, an authorized administrator opens **target identity domain → Oracle Cloud Services → destination Process Automation instance → Application roles**, expands the required role's details, then selects **Assigned groups → Manage → Show available groups**. Select the intended group and click **Assign**. Some console layouts expose **Assign groups** directly from the role's menu. Select only the role required for the target application; do not grant administrator access solely for invoice approval. See Oracle's [application-role assignment to groups](https://docs.oracle.com/en/cloud/paas/process-automation/admin-process-automation/assign-idcs-application-roles-groups-identity-domain.html).
+
+4. Separately verify the target workflow or task's participant assignment. Where the application uses an approver group or application role, confirm that it resolves to the asserted user through the intended group membership. An identity-domain service-role assignment alone does not assign every task to that group. A task assigned to another user or group does not become accessible merely because token acquisition succeeds. Oracle distinguishes [identity users/groups and process-application permissions](https://docs.oracle.com/en/cloud/paas/process-automation/user-process-automation/users-groups-permissions.html).
+
+5. If group membership is also used for **MCP gateway business-role** access, configure that separately in **Oracle Integration → Settings → Business roles → Account Payable or Finance → Members → Add members → Group**, selecting the authorized identity group. This is a different assignment from Process Automation application roles. On a shared instance, retain the prepared business-role assignments. The detailed role procedure is in [Instructor Preparation, Task 2](../instructor-guide/instructor-guide.md). Neither a group assignment nor enabling the OAuth client alone grants all task access.
+
+6. Verify that the application's authorized resource scope matches the target and that applicable network policies permit the token and task calls. After any authorized membership change, obtain a fresh session/token and test as the actual asserted user. Check both an assigned synthetic task and a task the user must not access. Record token acquisition, task visibility, and action authorization separately; a successful connection Test alone does not prove group-based task participation.
+
+## Task 5: Import the Private Signing Key into OIC
+
+1. Open the OIC instance containing your participant connection and select **Settings → Certificates → Upload**.
+
+2. Complete the upload with these values:
+
+    | Field | Value |
+    | --- | --- |
+    | Alias name | `oicidcs`, or your unique assigned OIC alias |
+    | Type | Signing key |
+    | Category | Private |
+    | Key file | `oicidcs-private.pem` from Task 2 |
+    | Private signing key password | Passphrase entered when generating the private key; appears after selecting an encrypted key |
+
+3. Click **Upload**. Confirm the table lists your alias as a configured **Private Signing key**. OIC supports PKCS1 or PKCS8 signing-key files; the OpenSSL command creates an encrypted PKCS8 PEM key. See [Upload a certificate to connect with external services](https://docs.oracle.com/en/cloud/paas/application-integration/rest-adapter/upload-ssl-certificate.html).
+
+4. Copy this table's alias exactly for **JWT Private Key Alias**. Repeat the import in each destination OIC instance where the connection will run. Reusing an IAM application does not copy the private key to another instance.
+
+## Task 6: Create the JWT Header and Payload JSON Files
+
+1. Download [jwt-header.json](files/jwt-header.json) and [jwt-payload.json](files/jwt-payload.json), or create equivalent UTF-8 JSON files with the following contents. These are adapter input templates; OIC generates and signs the assertion from them.
+
+2. Set the header's `kid` to your **IAM public-certificate alias**. Use `RS256` for the algorithm.
+
+    ```json
+    <copy>{
+      "alg": "RS256",
+      "typ": "JWT",
+      "kid": "oicidcs"
+    }</copy>
+    ```
+
+3. Replace `<oauth-client-id>` and `<asserted-username>` in the payload with your worksheet values. The workshop's working configuration uses the audience below. Verify the accepted audience when targeting another identity domain. Do not use the Process Automation resource scope as the JWT audience.
+
+    ```json
+    <copy>{
+      "iss": "<oauth-client-id>",
+      "sub": "<asserted-username>",
+      "aud": "https://identity.oraclecloud.com/",
+      "nbf": "",
+      "exp": "",
+      "iat": "",
+      "jti": ""
+    }</copy>
+    ```
+
+4. Keep the time and identifier fields empty for this OIC adapter configuration, which generates the assertion at token-request time. These inputs matched the successfully tested workshop connection. If you generate a signed JWT outside the adapter, supply valid dynamic claims instead; this template is not a ready-to-send JWT. Oracle describes the claim meanings in [Client/User JWT Assertion](https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/ClientAssertion.htm).
+
+5. Save the files with `.json` extensions and upload each into its matching connection field in Task 7. Do not put a private key, key passphrase, client secret, or access token in either file.
+
+## Task 7: Configure and Test the Human Task JWT Connection
+
+1. Open your participant project, select **Integration → Connections**, and open the `HITL_TASKS_JWT` connection. For an imported connection, complete its Draft configuration. If creating it separately, create a **REST** adapter connection named `HITL_TASKS_JWT` with role **Invoke**, and ensure the integration references it.
+
+2. Select **Configure a connection**, choose **REST API Base URL** (stored as `restUrl`), and enter `https://<process-automation-host>/process/api/v1` for your target service.
+
+3. Under **Security**, choose **OAuth using JWT User Assertion** and enter the following:
+
+    | Field | Value |
+    | --- | --- |
+    | Access Token URI | `https://<identity-domain-host>/oauth2/v1/token` |
+    | JWT headers in json format | Upload your completed `jwt-header.json` |
+    | JWT payload in json format | Upload your completed `jwt-payload.json` |
+    | JWT Private Key Alias | Exact OIC private signing-key alias from Task 5 |
+
+4. Expand **Optional security**. Enter the exact authorized Process Automation scope followed by a space and `offline_access`. For the workshop target, the structure is:
+
+    ```
+    <copy>https://<process-automation-host>/process offline_access</copy>
+    ```
+
+    Copy the resource scope from IAM rather than deriving it from an unrelated OIC audience. Leave **Access Token Request** empty for this configuration. The task REST base URL includes `/api/v1`; the authorized scope above does not.
+
+5. Select **Public gateway** for this publicly reachable training endpoint. Retain the assigned defaults for optional TLS and identity-keystore properties. The private signing-key alias belongs in **JWT Private Key Alias**.
+
+6. Save if prompted, click **Test**, and wait for the successful connection-test message. Then click **Save** and wait for save completion. Return to the project and verify **Configured** and **100%** configuration progress. Use Task 8 if testing fails.
+
+7. Open **HITL - Get Task Status** and verify it references the configured connection. After all other connections and dependencies are ready, return to **Lab 1, Tasks 7 and 8** to add all seven integrations to a deployment profile and activate once. A successful connection test does not activate integrations or prove every user's task permissions; validate the approval round trip in Lab 8.
+
+## Task 8: Resolve Common Setup Errors
+
+1. Match the reported error to the configuration area below, correct your participant settings, and repeat **Test → Save**.
+
+    | Symptom | Check and correction |
+    | --- | --- |
+    | Could not retrieve signing key for alias | Open Settings → Certificates in this OIC instance. Verify the exact alias, Private category, Signing key type, configured status, and successful key import. A public certificate alone cannot sign. |
+    | `invalid_client` or HTTP 401 during token acquisition | Verify Active client, correct Client ID in `iss`, target identity domain, Trusted client type, matching IAM certificate and private key, and header `kid`. |
+    | `invalid_grant` | Check the exact username in `sub`, accepted audience, certificate trust, validity dates, and the reported assertion-time error. |
+    | `invalid_scope` | Copy the exact Process Automation scope from IAM, authorize it for this client, and enable Refresh token when requesting `offline_access`. |
+    | HTTP 403 during a task API call after Test succeeds | Check the asserted user's target roles, task assignment, and workflow participation. If the invoke mapper sets Security Properties → Subject, verify that runtime user's permissions too. |
+    | Permission denied while creating key files | Use a writable folder such as Documents → OIC-JWT. |
+    | Same configuration fails in another environment | Recheck target URL, token issuer, scope, Client ID, username, certificate trust, and local OIC key import together. |
+
+2. Record readiness without recording credentials: application Active, certificate trusted, private signing-key alias available, exact scope authorized, user access verified, connection Test successful, and connection saved as Configured.
+
+3. Retain your private key securely and plan renewal before certificate expiry. Update the corresponding IAM certificate and OIC signing-key references together when rotating the key pair.
+
+## Task 9: Set Up the HITL Inbox Recipe for an AI Chat Client
+
+1. Check whether your instructor has already provided **Check your inbox and approve tasks** and its MCP endpoint in the assigned environment. This is a separate project from **Invoice Processing-MCP GW**. Choose the appropriate path:
+
+    | Environment | Action |
+    | --- | --- |
+    | Shared OICBootcamp instance | Use the instructor-prepared provider and assigned endpoint. Skip installation and changes to shared provider resources. If it is missing or unavailable, ask the instructor to provision it; do not install another copy or overwrite the shared project. |
+    | Own integration instance | An authorized instructor/administrator checks for an existing suitable provider first. If present, verify and reuse it. If missing, install the recipe into your own destination instance using Steps 2–4, then configure it using the remaining steps. |
+
+    The inspected reference instance is for inspection only. Do not install, update, modify, delete, activate, or reconfigure resources there while following these instructions.
+
+2. In your **own destination instance**, open **Home → Browse solutions** to display the **Integration store**. Select **Recipe** and use the catalog search to find **Human in the loop — AI chat client | Check your inbox and approve tasks**. Open the recipe card to inspect its details before selecting an installation action. The inspected catalog shows:
+
+    | Recipe property | Inspected value |
+    | --- | --- |
+    | Built by | Oracle |
+    | Project code | `ORCL-R-HITL_APPR_MCPAPP` |
+    | Version | `27.01.0000` |
+    | Purpose | Search assigned tasks, review details, and approve or reject with an optional comment from an AI chat client |
+    | Supported chat clients listed | ChatGPT and Claude |
+
+    The reference catalog labels this recipe STAGED and In use. Availability and version can differ in your destination. If it is unavailable, have the instructor supply an approved compatible project archive following **Instructor Only: Configure a New Environment, Task 10**. Do not select an unrelated HITL recipe as a substitute.
+
+3. If the recipe is already **In use** in your destination, locate its installed project in **Projects** and verify it before proceeding; do not reinstall or use **Get latest** just to repeat the setup. If it is not installed, choose **Get** on the matching recipe in your own instance, review the installation details, and complete the destination installation workflow. Use an assigned unique name or identifier if required, retaining unrelated projects. Installation is not performed in the reference instance as part of this lab review.
+
+4. Open the resulting **Check your inbox and approve tasks** project. Record its actual project identifier and verify these resources. The reference versions are shown for comparison; use the versions approved for your destination:
+
+    | Resource | Reference configuration |
+    | --- | --- |
+    | List Tasks integration | 1.0.1 |
+    | UpdateTaskPayload integration | 1.0.1 |
+    | Get Task Details integration | 1.0.2 |
+    | Submit Task Action integration | 1.0.0 |
+    | HITL Tasks connection | REST, Trigger and invoke, identifier `HITL_TASKS` |
+    | REST Connection | REST, Trigger |
+    | List Tasks tool | UI app tool backed by the List Tasks integration |
+
+5. For an own-instance installation, open **Integration → Connections → HITL Tasks**. Use the **same tested destination properties as `HITL_TASKS_JWT`** from Task 7: Process Automation URL ending in `/process/api/v1`, **OAuth using JWT User Assertion**, destination token URI, approved JWT header and payload JSON, exact local private signing-key alias, authorized Process Automation scope plus `offline_access`, and assigned access type. Retain the imported Trigger and invoke role and identifier. The invoice connection's Invoke role does not automatically make it a compatible shared override; reuse its properties rather than forcing an incompatible override. A project installation does not install a private signing key or establish IAM certificate trust.
+
+6. Test and Save **HITL Tasks** until Configured. Verify the **REST Connection** trigger's security configuration for the destination, Test, and Save it as Configured. Check that all four integrations reference the configured destination connections. Preserve their runtime user/Subject mappings; a fixed JWT test user's success does not prove the app can access tasks as each approver. Detailed fields and checks are in **Instructor Only: Configure a New Environment, Task 11**.
+
+7. Verify the imported tools and UI app before deployment. Reuse the installed **List Tasks** UI app and its HTML. Verify the supporting **Submit Task Action**, **Get Task Details**, and **UpdateTaskPayload** tools reference their matching integrations. If anything is missing, follow **Instructor Only: Configure a New Environment, Task 13** to configure the UI app and its tool bindings; a new generic form alone does not reproduce the inbox experience.
+
+8. In the destination project, create or reuse the **HITL Approver Application** deployment profile. Include all four integrations and all four project tools, Save, and Activate when required. Confirm all four integrations are Active. The reference profile's descriptive label is HITL Approver Application; its name/version is `27.01`. Detailed profile selections are in **Instructor Only: Configure a New Environment, Task 12**. Do not activate or redeploy the shared reference project.
+
+9. In **Design → MCP**, verify or enable **Enable MCP server** in your own provider project and save if prompted. Older layouts expose this switch in **Edit details**. Copy the actual destination **Server URL**:
+
+    ```
+    <copy>https://<destination-runtime-host>/mcp-server/v1/projects/<destination-approver-project-identifier>/mcp</copy>
+    ```
+
+    Shared-instance learners obtain this URL from the instructor without changing the shared provider. This is the downstream **HITL Workspace MCP Server** endpoint, not the invoice project's local MCP URL or the client-facing gateway URL.
+
+10. In the participant invoice project, configure the existing Draft **HITL Workspace MCP Server** registration using this provider URL and the JWT authentication settings assigned in **Lab 3, Task 2**. Test and Save until Configured. Verify the discovered `LIST_TASKS`, `LIST_TASKS_ACTION`, `SUBMIT_TASK_ACTION`, `GET_TASK_DETAILS`, and `UPDATETASKPAYLOAD` operations. An app-callable generated action is distinct from a separate project-tool card; inspect actual discovery rather than creating a duplicate to satisfy a count.
+
+11. Have the instructor verify the approver's **Finance** business-role membership and the workspace tool filter in Lab 5, plus the user's Process Automation task participation from Task 4. After configuring the gateway in Lab 6, use an MCP App-capable client and an authorized synthetic task to verify inbox rendering, task details, approval/rejection, and status retrieval as the intended user. A Configured connection or an HTML preview alone does not establish runtime task access. Follow **Instructor Only: Configure a New Environment, Task 14** for the complete provider checks.
+
+12. Record readiness: provider installed or assigned, connections Configured, integrations Active, UI app and supporting tools Configured, project MCP enabled, provider URL recorded, workspace registration tested, and authorized approver access verified. Keep credentials and private-key material out of the record. Installation, activation, and runtime approval steps here describe work in your own assigned environment; none were executed against the reference instance during inspection.
+
+Return to [Lab 1](../configure-connections/configure-connections.md) to finish configuring the remaining invoice connections and activate its deployment profile. For the detailed provider procedure, open [Instructor Only: Configure a New Environment](../instructor-environment/instructor-environment.md), Tasks 10–14.
+
+## Learn More
+
+- [JWT user assertion prerequisites](https://docs.oracle.com/en/cloud/paas/application-integration/rest-adapter/authenticate-requests-invoking-oic-integration-flows.html)
+- [Oracle Integration signing-key upload](https://docs.oracle.com/en/cloud/paas/application-integration/rest-adapter/upload-ssl-certificate.html)
+- [IAM client and user assertion claims](https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/ClientAssertion.htm)
+
+## Acknowledgements
+
+* **Author** - Subhani Italapuram, Technical Director, Partner Enablement, Oracle Integration
+* **Last Updated By/Date** - Subhani Italapuram, Dec 2026

@@ -1,0 +1,9 @@
+{
+  "iss": "<oauth-client-id>",
+  "sub": "<asserted-username>",
+  "aud": "https://identity.oraclecloud.com/",
+  "nbf": "",
+  "exp": "",
+  "iat": "",
+  "jti": ""
+}

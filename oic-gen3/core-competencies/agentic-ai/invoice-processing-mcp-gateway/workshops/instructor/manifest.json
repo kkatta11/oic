@@ -1,0 +1,23 @@
+{
+    "workshoptitle": "Oracle Integration 3 - Invoice Processing Instructor Preparation",
+    "help": "livelabs-help-oic_us@oracle.com",
+    "tutorials": [
+        {
+            "title": "Instructor Lab: Prepare a New Training Environment",
+            "description": "Import both projects, update storage and lookup settings, configure connections, activate required integrations, ingest policy documents, and verify tools.",
+            "type": "livelabs",
+            "filename": "../../instructor-environment/instructor-environment.md"
+        },
+        {
+            "title": "Instructor Preparation and Rehearsal",
+            "description": "Prepare identity mappings and gateway dependencies, rehearse the demonstration, and validate the session.",
+            "type": "livelabs",
+            "filename": "../../instructor-guide/instructor-guide.md"
+        },
+        {
+            "title": "Need Help?",
+            "description": "Solutions to Common Problems and Directions for Receiving Live Help",
+            "filename": "https://livelabs.oracle.com/cdn/common//labs/need-help/need-help-freetier.md"
+        }
+    ]
+}
