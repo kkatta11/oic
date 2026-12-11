@@ -155,7 +155,7 @@ This lab assumes you have:
     | Metadata or transport fails | Use the exact runtime gateway URL from Run, preserve encoding, and verify Active status and network reachability. Do not replace it with a downstream URL to bypass the gateway. |
     | Redirect mismatch or invalid client | Compare the registered callback with this client deployment's callback, Active application, Client ID, and secret. |
     | Token issued, then 403 | Verify gateway authorization mode, the signed-in user's invocation permissions, and the tool filter's business-role membership. |
-    | Invalid scope or audience | Compare the request with gateway metadata and Lab 6. Downstream Process Automation and OIC gateway scopes serve different resources. |
+    | Invalid scope or audience | Compare client requests with gateway metadata and Lab 6; compare downstream task-service requests with their IAM-authorized resource scope. Some task-service deployments also use the associated OIC audience, so verify the exact registration rather than assuming the suffix must differ. |
     | Repeated sign-in or expired token | Inspect refresh configuration, requested offline access, and the token error. Reconnect explicitly as the intended user. |
     | Connected but no protected tools | Check the selected gateway, active identity, server discovery, role filter, and policy attachment. An empty permitted catalog can be an authorization outcome. |
     | Tool result works, app does not render | Verify client MCP App support, ui:// resource delivery, app tool bindings, and preview/CSP errors. Retest in the rehearsed app-capable client. |

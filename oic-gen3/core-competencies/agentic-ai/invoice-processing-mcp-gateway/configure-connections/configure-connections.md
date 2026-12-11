@@ -130,13 +130,13 @@ This lab assumes you have:
     | JWT payload in json format | Upload your completed user-assertion payload JSON with the assigned Client ID, username, and audience |
     | JWT Private Key Alias | Exact private signing-key alias from Settings → Certificates in this instance; the setup lab uses `oicidcs` |
 
-4. Expand **Optional security** and enter **Scope** using the same structure as the reference:
+4. Expand **Optional security** and enter the exact authorized destination **Scope**, following **Setup lab, Task 7, Step 4**. The inspected OCW HITL Tasks connection uses this pattern:
 
     ```
-    <copy>https://<process-automation-host>/process offline_access</copy>
+    <copy>https://<oic-primary-audience-host>:443urn:opc:resource:consumer::all offline_access</copy>
     ```
 
-    Copy the exact Process Automation resource scope authorized for your confidential application in IAM, then append a space and `offline_access`. The working task-service configuration uses its `/process` scope, shown above; its REST base URL additionally includes `/api/v1`. Do not substitute an OIC integration-invocation scope. Enable JWT assertion and Refresh token on the trusted client as described in the setup lab. Leave **Access Token Request** empty for this configuration.
+    Copy the exact full resource scope authorized for this client in IAM and accepted by the destination task service, then append a space and `offline_access`. Preserve registered separators exactly. Some deployments instead use `https://<process-automation-host>/process offline_access`; use that form only when registered for your target. The REST base URL ending in `/process/api/v1` does not determine which scope is required. On shared instances use the assigned settings; on your own instance verify the associated resource application and the client's authorized scopes. Enable JWT assertion and Refresh token as described in the setup lab. Leave **Access Token Request** empty for this configuration.
 
 5. Select **Public gateway** under **Access type**. The inspected optional TLS, two-way SSL, and identity-keystore fields have no explicit values; retain the assigned defaults. Confirm that the signing-key alias exists and that the uploaded JSON files correspond to its trusted certificate and confidential application.
 

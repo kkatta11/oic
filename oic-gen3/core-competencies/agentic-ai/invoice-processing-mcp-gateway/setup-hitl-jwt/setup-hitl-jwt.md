@@ -52,10 +52,28 @@ This lab assumes you have:
     | Asserted username | Exact username in the target identity domain |
     | IAM certificate alias and JWT `kid` | `oicidcs`, or your assigned alias |
     | OIC private signing-key alias | `oicidcs`, or your assigned alias |
-    | Authorized resource scope | Exact Process Automation scope selected in IAM; typically `https://<process-automation-host>/process` |
+    | Authorized resource scope | Exact IAM scope accepted by the destination task service: the OCW reference uses an OIC audience scope ending in `urn:opc:resource:consumer::all`; other deployments may use `/process` |
     | JWT audience | Value accepted by your target identity domain; the workshop setup uses `https://identity.oraclecloud.com/` |
 
-5. Distinguish the two aliases. The JWT header's `kid` identifies the public certificate trusted by IAM. **JWT Private Key Alias** identifies the private signing key in OIC. They can have different names, but they must refer to the same key pair. Use the same exact spelling throughout this lab. For example, `oicIdcs` and `oicidcs` must not be assumed interchangeable.
+5. Record **two separate alias values**, even when you choose the same spelling for both. An alias is a name used to find a certificate or key in a particular system; matching names do not prove that the cryptographic keys match.
+
+    | Alias/reference | Where to configure or find it | What to put there | Purpose |
+    | --- | --- | --- | --- |
+    | IAM public-certificate alias | Target identity domain → Integrated applications → your JWT client → OAuth configuration → Trusted client certificate; see Task 3, Step 4 | Assigned alias for `oicidcs-public.crt`, for example `oicidcs` | Registers the public certificate used to verify assertions from this trusted client |
+    | IAM trusted-partner certificate entry | Same identity domain → Security → Trusted partner certificates; see Task 3, Steps 8–13 | Import the matching public certificate, using the same IAM alias in this lab; DER and PEM are encodings of the same certificate | Establishes the matching public-certificate trust required by this setup |
+    | JWT header `kid` | JWT header JSON uploaded in the connection's **JWT headers in json format** field; see Task 6 | Exact IAM public-certificate alias, for example `"kid": "oicidcs"` | Tells IAM which registered public key to use to verify the JWT signature |
+    | OIC private signing-key alias | **OIC → Settings → Certificates**, entry with Type Signing key and Category Private; see Task 5 | Alias under which `oicidcs-private.pem` was uploaded, for example `oicidcs` | Names the private key stored in this integration instance |
+    | Connection's JWT Private Key Alias | **`HITL_TASKS_JWT` → Security → JWT Private Key Alias**; see Task 7 | Exact alias from the OIC private signing-key entry above | Tells OIC which private key to use when signing the assertion |
+
+    **How the two values are used:** OIC reads **JWT Private Key Alias**, locates the private key in its own certificate store, and signs the assertion. The JWT includes the header's **`kid`**. IAM reads that `kid`, selects the registered public certificate, and verifies the signature before issuing a token. The private key itself is not placed in the JWT header or uploaded to IAM. Oracle documents that [`kid` must match the uploaded certificate alias](https://docs.oracle.com/en/cloud/paas/application-integration/rest-adapter/authenticate-requests-invoking-oic-integration-flows.html).
+
+    **Same-name example used by this lab:** Register the public certificate in IAM as `oicidcs`; set header `kid` to `oicidcs`; upload the matching private signing key in OIC as `oicidcs`; set the connection's **JWT Private Key Alias** to `oicidcs`. These are still two registrations in two systems, even though their names are identical.
+
+    **Different-name example:** If IAM registers the public certificate as `invoice-public-p01` and OIC stores the matching private key as `invoice-signing-p01`, use `"kid": "invoice-public-p01"` in the JWT header and `invoice-signing-p01` in the connection's **JWT Private Key Alias**. Do not change `kid` to the OIC alias merely to make the strings equal. When following the later same-name examples in this lab, substitute each recorded value in its own location.
+
+    **Check an existing setup:** Read the IAM certificate alias and compare it with the uploaded header JSON's `kid`. Separately read the OIC Signing key alias and compare it with the connection's **JWT Private Key Alias**. Have the key owner verify that the IAM certificate contains the public key corresponding to that OIC private key; use Task 3's fingerprint check to confirm which public certificate was imported. Then test the connection in Task 7. Do not replace shared certificates or keys to resolve an alias mismatch.
+
+    Preserve each recorded value's exact spelling and case. The inspected OCW connection uses OIC private-key alias `oicIdcs`; the new-setup examples use `oicidcs`. Do not assume they are interchangeable, and do not infer the IAM `kid` from the OIC alias without checking the registered certificate. Certificate filenames, the certificate's subject/Common Name, the OAuth client name `HITL_TASKS_JWT_CLIENT`, and its Client ID are separate values; none automatically supplies either alias.
 
 ## Task 2: Generate the Private Key and Matching Public Certificate
 
@@ -104,9 +122,27 @@ This lab assumes you have:
 
 4. Set **Client type** to **Trusted**. Select **Import certificate**, enter certificate alias `oicidcs` or your assigned alias, and select `oicidcs-public.crt`. Complete the import. Record the exact alias for the JWT header's `kid`.
 
-5. Under **Token issuance policy → Authorized resources**, select **Specific** when available, enable **Add resources**, and select **Add scope**. Find the resource application for your target **Process Automation** instance and select its scope ending in `/process`. Use the exact scope shown by IAM.
+5. Add the destination resource scopes to your assigned JWT client. In **OAuth configuration → Edit OAuth configuration**, scroll to **Client configuration → Token issuance policy**. Set **Authorized resources** to **Specific**, turn **Add resources** on, and click **Add scope**. The **Add scope** panel lists resource applications; expand an application to see its individual scopes.
 
-6. Confirm that the authorized scope belongs to your intended Process Automation instance. Do not substitute the OIC designer URL or an integration-invocation resource scope. `offline_access` is an additional OAuth scope in the connection request; it is not another Process Automation resource URL.
+    Use the sample URL patterns below to identify the resource applications for your assigned environment. Replace every placeholder with the value supplied by your instructor or administrator; copy the actual registered scope from IAM.
+
+    | Destination | Search and select the resource application | Select the individual scope |
+    | --- | --- | --- |
+    | Process Automation; sample URL: `https://<process-automation-host>/process` | In **Search and Filter**, enter your assigned Process Automation resource application's name or its distinguishing prefix, then click **Search**. Locate the matching application with description **Process Automation Service**. Verify it belongs to the assigned destination and click its **Expand** arrow. | Under **Select scope**, select its registered scope ending in `/process`, matching the sample pattern `https://<process-automation-host>/process`. Select **Add** to return to the OAuth configuration panel. |
+    | Oracle Integration; sample audience URL: `https://<oic-primary-audience-host>:443` | Click **Add scope** again if this resource is also required. In **Search and Filter**, enter your assigned Integration instance's resource application name or its distinguishing prefix, then click **Search**. Locate the matching application with description **Integration Cloud Service** and click its **Expand** arrow. | Under **Select scope**, select the registered scope matching `https://<oic-primary-audience-host>:443urn:opc:resource:consumer::all`. Select **Add** to return to the OAuth configuration panel. Copy the full value shown by IAM; its audience hostname can differ from the instance's friendly name. |
+
+    Select the individual scope required by your destination rather than selecting every scope under the application. The OPA resource also exposes `/decision` and a consumer scope; the OIC resource also exposes `/ic/api/`, `/decision`, and `/process`. These are separate choices. If this client will serve both destinations, add both required scopes in separate **Add scope** operations. If it serves only one destination, authorize that destination's required scope. If the expected application is missing, verify the identity domain and instance assignment with the instructor before proceeding.
+
+6. Review the **Resources** table in the OAuth configuration panel before submitting. Verify the application name and complete scope for each row, then record which scope will be used by the connection in Task 7:
+
+    | Target of `HITL_TASKS_JWT` | Scope to record for Task 7 |
+    | --- | --- |
+    | A separate Process Automation resource using its registered process scope | Sample: `https://<process-automation-host>/process` |
+    | A destination configured to accept the associated Oracle Integration audience | Sample: `https://<oic-primary-audience-host>:443urn:opc:resource:consumer::all offline_access` |
+
+    Replace the sample with the exact registered value, including the audience hostname, port, separators, and suffix. The OIC audience form has no inserted slash between `:443` and `urn`. Do not construct the scope from the designer URL or the task REST base URL, and do not combine both resource scopes into the connection merely because both are authorized for the client. Use the scope accepted by that connection's destination; a Process Automation task URL can use an associated OIC audience in some environments, so `/process` is not a universal requirement. `offline_access` is a separate OAuth scope added to the connection request; it is not one of the resource application's scope rows and requires **Refresh token** to remain enabled.
+
+    After submitting in step 7, reopen **OAuth configuration** and confirm the required rows appear under **Resources** and the assigned client is **Active**. If the table is empty or the client is inactive, complete resource authorization and activation before proceeding. Retain unrelated resource entries.
 
 7. Submit the OAuth configuration and select **Activate → Activate application**. Verify the application is **Active**. Copy its **Client ID** into your worksheet; you will use it as `iss` in the payload. This user-assertion connection does not require entering the application's client secret in its connection fields.
 
@@ -239,13 +275,23 @@ This lab assumes you have:
     | JWT payload in json format | Upload your completed `jwt-payload.json` |
     | JWT Private Key Alias | Exact OIC private signing-key alias from Task 5 |
 
-4. Expand **Optional security**. Enter the exact authorized Process Automation scope followed by a space and `offline_access`. For the workshop target, the structure is:
+4. Expand **Optional security → Scope**. Use the exact full scope authorized in IAM for this destination task service, followed by one space and `offline_access`. **The inspected OCW HITL Tasks connection uses the OIC audience form**, not the `/process` form:
+
+    ```
+    <copy>https://<oic-primary-audience-host>:443urn:opc:resource:consumer::all offline_access</copy>
+    ```
+
+    Replace the placeholder with the assigned full IAM scope; do not infer it from the runtime/designer hostname. Preserve `:443urn:` exactly if that is what IAM registers; do not insert a slash or otherwise normalize it. Do not include quotation marks, a trailing backslash, or `ORG` unless an administrator explicitly identifies an additional registered scope of that name. `ORG` is not present in the inspected connection.
+
+    Some Process Automation deployments instead authorize the following form. Use it **only when it is the scope registered for your target**:
 
     ```
     <copy>https://<process-automation-host>/process offline_access</copy>
     ```
 
-    Copy the resource scope from IAM rather than deriving it from an unrelated OIC audience. Leave **Access Token Request** empty for this configuration. The task REST base URL includes `/api/v1`; the authorized scope above does not.
+    On the shared instance, use the instructor-assigned scope matching the prepared connection. On your own instance, open **OCI Console → Identity & Security → Domains → target domain → Oracle Cloud Services → associated service application → OAuth configuration**, inspect its audience/resource scopes, and select the exact full scope in the JWT confidential client's **Authorized resources / Add scope** configuration. Match that selection in this connection. The Connection URL may still end in `/process/api/v1` while the OAuth scope uses the OIC audience form; they serve different purposes. Leave **Access Token Request** empty for this configuration. See Oracle's [Process Automation scope example](https://docs.oracle.com/en/cloud/paas/process-automation/rest-api-proca/OAuth_useincalls.html) and [scope differences across provisioning models](https://docs.oracle.com/en/cloud/paas/visual-builder/visualbuilder-building-applications/connect-oracle-process-automation-apis.html).
+
+    The reference currently shows Configured and 100% progress. This is an inspection of its saved settings, not a new runtime test. In your destination, complete **Test → Save** in Step 6 and a permitted read-only task call as the asserted user before treating the setup as verified.
 
 5. Select **Public gateway** for this publicly reachable training endpoint. Retain the assigned defaults for optional TLS and identity-keystore properties. The private signing-key alias belongs in **JWT Private Key Alias**.
 
@@ -308,7 +354,11 @@ This lab assumes you have:
     | REST Connection | REST, Trigger |
     | List Tasks tool | UI app tool backed by the List Tasks integration |
 
-5. For an own-instance installation, open **Integration → Connections → HITL Tasks**. Use the **same tested destination properties as `HITL_TASKS_JWT`** from Task 7: Process Automation URL ending in `/process/api/v1`, **OAuth using JWT User Assertion**, destination token URI, approved JWT header and payload JSON, exact local private signing-key alias, authorized Process Automation scope plus `offline_access`, and assigned access type. Retain the imported Trigger and invoke role and identifier. The invoice connection's Invoke role does not automatically make it a compatible shared override; reuse its properties rather than forcing an incompatible override. A project installation does not install a private signing key or establish IAM certificate trust.
+5. For an own-instance installation, open **Integration → Connections → HITL Tasks**. Use the **same tested destination properties as `HITL_TASKS_JWT`** from Task 7: Process Automation URL ending in `/process/api/v1`, **OAuth using JWT User Assertion**, destination token URI, approved JWT header and payload JSON, exact local private signing-key alias, authorized OIC audience scope, and assigned access type. For the **Scope** field, use this sample pattern with your destination's exact IAM-registered audience value:
+
+    `https://<oic-primary-audience-host>:443urn:opc:resource:consumer::all offline_access`
+
+    Replace `<oic-primary-audience-host>` with the registered audience hostname; do not enter the placeholder literally or substitute the designer hostname. Preserve `:443urn:` exactly, with no inserted slash. `offline_access` is a separate scope, separated by a space, and requires **Refresh token** on the OAuth client. The connection URL remains the Process Automation task API URL; the scope identifies the authorized OIC audience. Retain the imported Trigger and invoke role and identifier. The invoice connection's Invoke role does not automatically make it a compatible shared override; reuse its properties rather than forcing an incompatible override. A project installation does not install a private signing key or establish IAM certificate trust.
 
 6. Test and Save **HITL Tasks** until Configured. Verify the **REST Connection** trigger's security configuration for the destination, Test, and Save it as Configured. Check that all four integrations reference the configured destination connections. Preserve their runtime user/Subject mappings; a fixed JWT test user's success does not prove the app can access tasks as each approver. Detailed fields and checks are in **Instructor Only: Configure a New Environment, Task 11**.
 

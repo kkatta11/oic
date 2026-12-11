@@ -181,7 +181,7 @@ This lab assumes you have:
 
 2. For a shared training instance, select the approved ERP connection supplied through the assigned training project, such as **OIC3BOOTCAMP**, and verify the chosen connection is Configured. For your own instance, configure the destination ERP Cloud Host and **Username Password Token** credentials. A shared override from another instance does not automatically exist here. Verify the saved configuration and underlying connection test before activation.
 
-3. For `HITL_TASKS_JWT`, verify the target Process Automation base URL ending in `/process/api/v1`, destination token endpoint, exact local signing-key alias, matching JWT files, and authorized `/process offline_access` scope. Refer to the separate setup lab for provisioning; this task only reconnects the imported project to the prepared destination configuration.
+3. For `HITL_TASKS_JWT`, verify the target Process Automation base URL ending in `/process/api/v1`, destination token endpoint, exact local signing-key alias, matching JWT files, and exact IAM-authorized task-service scope plus `offline_access`. The inspected OCW provider uses the associated OIC audience form ending in `:443urn:opc:resource:consumer::all`; use `/process` only when registered for the destination. Refer to Setup Task 7, Step 4; this task reconnects the imported project to the prepared configuration.
 
 4. Provision participant folders under **`/upload/users/<participant-id>/invoice_processing`** and upload the synthetic invoice documents. For a private instance, use its appropriate folder layout. Record the actual folder and filenames; do not confuse invoice File Server paths with the policy-document Object Storage bucket.
 
@@ -269,7 +269,7 @@ This lab assumes you have:
 
 ## Task 11: Configure HITL Tasks with the Invoice Project JWT Properties
 
-1. In the **destination Invoice Processing-MCP GW** project, open the tested **`HITL_TASKS_JWT`** connection from Lab 1, Task 4 and the separate [HITL JWT setup lab](../setup-hitl-jwt/setup-hitl-jwt.md). Use this destination configuration as the source of connection properties. Do not copy the preproduction reference project's hostnames, token endpoint, certificate alias, or scope into a new environment. The inspected provider's saved scope differs from the destination task-service scope documented in the invoice lab, so it must be reviewed rather than copied blindly.
+1. In the **destination Invoice Processing-MCP GW** project, open the tested **`HITL_TASKS_JWT`** connection from Lab 1, Task 4 and the separate [HITL JWT setup lab](../setup-hitl-jwt/setup-hitl-jwt.md). Use this destination configuration as the source of connection properties. Do not copy the preproduction reference project's hostnames, token endpoint, certificate alias, or audience identifier into a new environment. The inspected OCW provider uses an OIC audience scope ending in `:443urn:opc:resource:consumer::all offline_access`; this is a valid environment-specific form and must not be replaced with `/process` solely to match a generic example. Confirm the destination scope in IAM as explained in Setup Task 7, Step 4.
 
 2. Return to the imported approver project, select **Integration → Connections → HITL Tasks**, and configure its REST connection using the same destination values as `HITL_TASKS_JWT`:
 
@@ -283,7 +283,7 @@ This lab assumes you have:
     | JWT headers in json format | Upload the same approved destination JWT header JSON used for `HITL_TASKS_JWT` |
     | JWT payload in json format | Upload the same destination user-assertion payload JSON, with its authorized client, user, and audience |
     | JWT Private Key Alias | Exact matching private signing-key alias in this destination instance, as used by `HITL_TASKS_JWT` |
-    | Optional security → Scope | Exact authorized destination Process Automation scope used by `HITL_TASKS_JWT`, typically `https://<process-automation-host>/process offline_access` |
+    | Optional security → Scope | Exact IAM-authorized destination task-service scope used by `HITL_TASKS_JWT`, plus `offline_access`; verify the OIC audience or `/process` form for this environment |
     | Access Token Request | Leave empty, matching the tested invoice connection |
     | Access type | Public gateway, matching the inspected pattern unless the destination requires another route |
 

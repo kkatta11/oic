@@ -134,7 +134,7 @@ This guide assumes you have:
 
 Use the separate [HITL JWT setup lab](../setup-hitl-jwt/setup-hitl-jwt.md) when provisioning participant environments. Assign unique client and certificate aliases on shared instances, or provide a configured shared connection. Prepare the participant project through Lab 1, Task 1 before configuring its connection. The setup adds 45 minutes when required.
 
-Authorize the target Process Automation resource scope ending in `/process` and request it with `offline_access`; enable JWT assertion and Refresh token. Keep the IAM public-certificate alias aligned with JWT `kid`, and use the exact local OIC private signing-key alias in the connection. Supply environment-specific Client IDs, usernames, and endpoints separately. The downloadable workshop templates contain placeholders and no private keys.
+Authorize the exact resource scope accepted by the destination task service and request it with `offline_access`; enable JWT assertion and Refresh token. The inspected OCW HITL Tasks connection uses an OIC audience scope ending in `:443urn:opc:resource:consumer::all`; other deployments may register `/process`. Follow Setup Task 7, Step 4 and preserve the full scope shown by IAM. Keep the IAM public-certificate alias aligned with JWT `kid`, and use the exact local OIC private signing-key alias in the connection. Supply environment-specific Client IDs, usernames, and endpoints separately. The downloadable workshop templates contain placeholders and no private keys.
 
 ## Acknowledgements
 
